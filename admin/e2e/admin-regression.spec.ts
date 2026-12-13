@@ -180,6 +180,34 @@ test('未登录访问受保护页面会回到登录页', async ({ page }) => {
   await expect(page.getByText('管理员登录')).toBeVisible();
   await expect(page.getByPlaceholder('邮箱地址')).toBeVisible();
   await expect(page.getByPlaceholder('密码')).toBeVisible();
+  const timerLink = page.getByRole('link', { name: /凡人共读 · 晨读倒计时/ });
+  await expect(timerLink).toBeVisible();
+  await expect(timerLink).toHaveAttribute('href', /\/timer\.html$/);
+  await expect(timerLink).toHaveAttribute('target', '_blank');
+});
+
+test('登录页晨读倒计时超链可免登录独立打开使用', async ({ page, context }) => {
+  await mockAdminApi(page, { authenticated: false });
+
+  await page.goto('/login');
+  const timerLink = page.getByRole('link', { name: /凡人共读 · 晨读倒计时/ });
+  await expect(timerLink).toBeVisible();
+
+  const [timerPage] = await Promise.all([
+    context.waitForEvent('page'),
+    timerLink.click()
+  ]);
+  await timerPage.waitForLoadState('domcontentloaded');
+  await expect(timerPage).toHaveURL(/\/timer\.html$/);
+  await expect(timerPage.locator('h1')).toHaveText('计时员 · 倒计时');
+  await expect(timerPage.locator('#clock')).toHaveText('01:00');
+  await timerPage.locator('#toggle').click();
+  await expect(timerPage.locator('#action')).toHaveText('暂停计时');
+  await timerPage.close();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow, '/login 小屏不应横向溢出').toBeLessThanOrEqual(2);
 });
 
 test('管理员登录后能查看仪表盘核心指标', async ({ page }) => {

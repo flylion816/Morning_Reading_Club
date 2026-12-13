@@ -91,6 +91,44 @@
           @close="authStore.clearError"
         />
 
+        <section class="volunteer-tool" aria-label="志愿计时员工具">
+          <div class="volunteer-tool-head">
+            <span class="volunteer-tool-eyebrow">志愿岗工具</span>
+            <div class="volunteer-copy-wrap">
+              <button
+                type="button"
+                class="volunteer-copy-btn"
+                :data-copied="copyState === 'copied' ? '' : undefined"
+                :data-failed="copyState === 'failed' ? '' : undefined"
+                @click="copyTimerLink"
+              >
+                <el-icon aria-hidden="true">
+                  <Check v-if="copyState === 'copied'" />
+                  <CopyDocument v-else />
+                </el-icon>
+                <span>{{ copyState === 'copied' ? '已复制' : '复制链接' }}</span>
+              </button>
+              <span class="sr-only" role="status">{{ copyStatusMessage }}</span>
+            </div>
+          </div>
+
+          <a
+            :href="timerUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="volunteer-tool-link"
+          >
+            <span class="volunteer-tool-badge" aria-hidden="true">
+              <el-icon><Timer /></el-icon>
+            </span>
+            <span class="volunteer-tool-meta">
+              <span class="volunteer-tool-title">凡人共读 · 晨读倒计时</span>
+              <span class="volunteer-tool-desc">计时员专用 · 无需登录，分享即可独立使用</span>
+            </span>
+            <el-icon class="volunteer-tool-arrow" aria-hidden="true"><TopRight /></el-icon>
+          </a>
+        </section>
+
         <div v-if="isDev" class="login-tips">
           <p><span class="tip-label">演示账号：</span><code>admin@morningreading.com</code></p>
           <p><span class="tip-label">演示密码：</span><code>admin123456</code></p>
@@ -105,17 +143,85 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive } from 'vue';
+import { ref, reactive, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { ElMessage, type FormInstance } from 'element-plus';
-import { DataBoard, Reading, TrendCharts } from '@element-plus/icons-vue';
+import {
+  Check,
+  CopyDocument,
+  DataBoard,
+  Reading,
+  Timer,
+  TopRight,
+  TrendCharts
+} from '@element-plus/icons-vue';
 
 const router = useRouter();
 const authStore = useAuthStore();
 const formRef = ref<FormInstance>();
 
 const isDev = import.meta.env.DEV;
+const timerUrl = `${import.meta.env.BASE_URL}timer.html`;
+const copyState = ref<'idle' | 'copied' | 'failed'>('idle');
+const copyStatusMessage = ref('');
+let copyResetTimer: ReturnType<typeof setTimeout> | undefined;
+let lastCopyAnnouncement = '';
+
+function legacyCopy(text: string): boolean {
+  const previousFocus = document.activeElement as HTMLElement | null;
+  const field = Object.assign(document.createElement('textarea'), { value: text });
+  field.setAttribute('readonly', '');
+  field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
+  document.body.append(field);
+  field.select();
+  try {
+    return document.execCommand('copy');
+  } finally {
+    field.remove();
+    previousFocus?.focus({ preventScroll: true });
+  }
+}
+
+function announceCopyResult(ok: boolean) {
+  clearTimeout(copyResetTimer);
+  copyState.value = ok ? 'copied' : 'failed';
+  let announcement = ok ? '已复制晨读倒计时链接' : '复制失败，可右键点击链接复制地址';
+  if (announcement === lastCopyAnnouncement) announcement += '\u00A0';
+  lastCopyAnnouncement = announcement;
+  copyStatusMessage.value = '';
+  requestAnimationFrame(() => {
+    copyStatusMessage.value = announcement;
+  });
+  if (ok) {
+    ElMessage.success('已复制晨读倒计时链接，可直接发给计时员使用');
+  } else {
+    ElMessage.warning('复制失败，请右键点击“凡人共读 · 晨读倒计时”复制链接');
+  }
+  copyResetTimer = setTimeout(() => {
+    copyState.value = 'idle';
+    copyStatusMessage.value = '';
+  }, 2200);
+}
+
+const copyTimerLink = async () => {
+  const fullUrl = new URL(timerUrl, window.location.origin).href;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(fullUrl);
+    } else if (!legacyCopy(fullUrl)) {
+      throw new Error('Copy failed');
+    }
+    announceCopyResult(true);
+  } catch {
+    const fallbackOk = legacyCopy(fullUrl);
+    announceCopyResult(fallbackOk);
+  }
+};
+
+onBeforeUnmount(() => {
+  clearTimeout(copyResetTimer);
+});
 
 const form = reactive({
   email: isDev ? 'admin@morningreading.com' : '',
@@ -462,6 +568,169 @@ const handleLogin = async () => {
 .login-error {
   margin-bottom: 20px;
   border-radius: 10px;
+}
+
+.volunteer-tool {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px dashed rgba(91, 74, 42, 0.18);
+}
+
+.volunteer-tool-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.volunteer-tool-eyebrow {
+  color: var(--admin-ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.volunteer-copy-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.volunteer-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-inline-size: 24px;
+  min-block-size: 28px;
+  padding: 4px 10px;
+  border: 1px solid rgba(91, 127, 74, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--admin-primary-dark);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.volunteer-copy-btn:hover {
+  background: var(--admin-primary-soft);
+  border-color: rgba(91, 127, 74, 0.42);
+}
+
+.volunteer-copy-btn:focus-visible,
+.volunteer-tool-link:focus-visible {
+  outline: 2px solid var(--admin-primary);
+  outline-offset: 2px;
+}
+
+.volunteer-copy-btn[data-copied] {
+  background: var(--admin-primary-soft);
+  border-color: var(--admin-primary);
+  color: var(--admin-primary-deep);
+}
+
+.volunteer-copy-btn[data-failed] {
+  border-color: rgba(185, 74, 72, 0.45);
+  color: #9e3a38;
+}
+
+.volunteer-tool-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 15px;
+  border: 1px solid rgba(91, 127, 74, 0.22);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.64);
+  color: var(--admin-ink);
+  text-decoration: none;
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.volunteer-tool-link:hover {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(91, 127, 74, 0.46);
+  box-shadow: 0 8px 20px rgba(70, 100, 58, 0.1);
+  transform: translateY(-1px);
+}
+
+.volunteer-tool-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--admin-primary-soft);
+  color: var(--admin-primary-dark);
+  font-size: 19px;
+}
+
+.volunteer-tool-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.volunteer-tool-title {
+  color: var(--admin-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.volunteer-tool-desc {
+  color: var(--admin-ink-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.volunteer-tool-arrow {
+  flex: none;
+  color: var(--admin-primary);
+  font-size: 16px;
+  transition: transform 0.2s ease;
+}
+
+.volunteer-tool-link:hover .volunteer-tool-arrow {
+  transform: translate(2px, -2px);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .volunteer-copy-btn,
+  .volunteer-tool-link,
+  .volunteer-tool-arrow {
+    transition: none;
+  }
+
+  .volunteer-tool-link:hover,
+  .volunteer-tool-link:hover .volunteer-tool-arrow {
+    transform: none;
+  }
 }
 
 .login-tips {
