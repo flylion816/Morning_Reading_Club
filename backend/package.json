@@ -75,7 +75,7 @@
     "supertest": "^6.3.4"
   },
   "overrides": {
-    "glob": "^14.0.4",
+    "glob": "^14.0.9",
     "serialize-javascript": "^7.1.4",
     "minimatch": "^11.0.5",
     "eslint": {
